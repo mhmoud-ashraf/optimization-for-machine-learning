@@ -1,6 +1,6 @@
 # Optimization for Machine Learning
 
-A collection of standalone Python experiments on **how models are trained, how their gradients are checked, and how their predictions are evaluated**. Start with the gradient descent example: the same fixed step that converges on one quadratic diverges on another.
+This repository captures my first hands-on work with PyTorch. The standalone Python experiments cover **how models are trained, how their gradients are checked, and how their predictions are evaluated**, using PyTorch and scikit-learn. Start with the gradient descent example: the same fixed step that converges on one quadratic diverges on another.
 
 Adapted from **IE 2187: Optimization for Machine Learning** coursework. The course provided the exercises and mathematical setup; this repository contains my implementations, numerical checks, and tests. It does not include lecture notebooks, instructor demos, assignment prompts, or starter code.
 
