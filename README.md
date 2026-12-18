@@ -1,87 +1,89 @@
 # Optimization for Machine Learning
 
-Python and PyTorch experiments on gradient descent, automatic differentiation, regularized regression, and multiclass classification.
+A collection of standalone Python experiments on **how models are trained, how their gradients are checked, and how their predictions are evaluated**. Start with the gradient descent example: the same fixed step that converges on one quadratic diverges on another.
 
-These implementations were adapted from my coursework for **IE 2187 — Optimization for Machine Learning**. The course supplied the exercises and mathematical setup. This collection focuses on my implementation work, with revised numerical checks, standalone scripts, and tests. Lecture notebooks, instructor demos, assignment prompts, and starter code are excluded.
+Adapted from **IE 2187: Optimization for Machine Learning** coursework. The course provided the exercises and mathematical setup; this repository contains my implementations, numerical checks, and tests. It does not include lecture notebooks, instructor demos, assignment prompts, or starter code.
 
-[Run the experiments](#run-the-experiments) · [Step-size comparison](#how-far-should-a-gradient-step-go) · [Gradient check](#can-we-trust-the-gradient) · [Regression](#does-horsepower-improve-fuel-economy-predictions) · [Regularization](#regularized-regression) · [Classification](#multinomial-logistic-regression)
+## Start here
 
-## How far should a gradient step go?
+From the repository root, using Python 3.13 on macOS or Linux:
 
-[descent.py](descent.py) compares nine fixed step sizes with Armijo backtracking on a five-dimensional quadratic. Every trial starts from the same all-ones vector and runs for 20 gradient updates.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python descent.py
+```
 
-![Loss over 20 updates. A fixed step of 0.10 diverges while Armijo reaches the lowest final loss.](convergence.svg)
+Each script runs independently. Choose an experiment below; no notebook or Gurobi license is required.
+
+| Experiment | Command | What it shows |
+| --- | --- | --- |
+| [Gradient descent](#gradient-descent) | `python descent.py` | When a fixed step diverges and how Armijo backtracking responds |
+| [Step-size transfer](#step-size-transfer) | `python step_sweep.py` | Why a step that fails on one objective can work on another |
+| [Gradient checking](#gradient-checking) | `python gradients.py` | How to check PyTorch autograd against finite differences |
+| [Fuel-economy regression](#fuel-economy-regression) | `python regression.py` | Whether dropping horsepower changes held-out error |
+| [Regularized regression](#regularized-regression) | `python regularization.py` | Whether regularization helps on a test set, and how learning rate affects training |
+| [Iris classification](#iris-classification) | `python multinomial.py` | How test loss can improve even when accuracy stays flat |
+
+## 1. Optimization: choosing a step size
+
+### Gradient descent
+
+[descent.py](descent.py) compares nine fixed step sizes with Armijo backtracking on the same five-variable quadratic. Every run starts at the same point and takes 20 gradient updates.
 
 | Strategy | Loss after 20 updates |
 | --- | ---: |
 | Fixed step 0.10 | 8,400,452.4 |
 | Fixed step 0.08 | 0.428198 |
-| Fixed step 0.07, best of nine | 0.002401 |
+| Fixed step 0.07 (best fixed step tested) | 0.002401 |
 | Armijo backtracking | 0.000936 |
 
-Why does a change of 0.02 matter so much? The steepest coordinate contributes $12x^2$ to the loss. A gradient step multiplies that coordinate by $1-24\eta$. For this coordinate to shrink, the multiplier’s magnitude must be below 1, which requires $0<\eta<1/12\approx0.0833$. At 0.10 the multiplier is −1.4, so the coordinate grows in magnitude. At 0.08 it is −0.92, so the coordinate shrinks slowly.
+![Loss on a logarithmic scale over 20 updates. The 0.10 fixed step diverges; Armijo ends with the lowest loss.](convergence.svg)
 
-Armijo starts each search at twice the previously accepted step and halves it until the decrease is sufficient. It reached the lowest loss after 20 gradient updates. That comparison holds the number of updates fixed, not the number of objective evaluations: backtracking can evaluate the objective several times per update. Each trial uses a fresh gradient so results are independent of trial order.
+**Why it happens:** The steepest term is $12x^2$, so a step of size $\eta$ multiplies that coordinate by $1-24\eta$. The coordinate shrinks only when $0<\eta<1/12\approx0.0833$. That puts 0.08 below the cutoff and 0.10 above it.
 
-### Does the same step work on a different quadratic?
+Armijo chooses a step at each update by shrinking the trial step until the loss decreases enough. It finished with the lowest loss in this fixed-update comparison, but it can evaluate the objective several times per update. The experiment does not compare total computation or runtime.
 
-[The two-variable sweep](step_sweep.py) runs 100 updates on $x_1^2+7x_2^2$. Here, the steepest coordinate shrinks for steps below $1/7$. A step of 0.10 reaches a loss of about $4.15 \times 10^{-20}$, even though it diverges in the five-variable example above. The tests check all nine step sizes against the exact recurrence.
+### Step-size transfer
 
-## Two checks on model behavior
+[step_sweep.py](step_sweep.py) repeats the fixed-step experiment on $x_1^2+7x_2^2$. The stability cutoff is now $1/7$, so the same 0.10 step converges, reaching roughly $4.15\times10^{-20}$ after 100 updates. The usable step size depends on the curvature of the objective.
 
-### Can we trust the gradient?
+## 2. Verification: checking a gradient
 
-[gradients.py](gradients.py) differentiates the sum of the entries of a three-matrix product. It compares PyTorch’s gradient for the first matrix with centered finite differences. Perturbing one entry at a time checks every partial derivative individually. The largest absolute discrepancy in the seeded example was **2.74 × 10⁻¹⁰**.
+### Gradient checking
 
-### Does horsepower improve fuel economy predictions?
+[gradients.py](gradients.py) computes the gradient of the sum of a three-matrix product with respect to its first matrix. It checks each PyTorch derivative by perturbing the corresponding matrix entry in both directions. In the seeded example, the largest absolute difference between autograd and centered finite differences was **$2.74\times10^{-10}$**.
 
-[regression.py](regression.py) fits two linear models on the same 235 training rows and evaluates both on 157 held-out rows from the [seaborn MPG dataset](https://github.com/mwaskom/seaborn-data/blob/master/mpg.csv). Both models exclude the vehicle name and origin. The script also includes a learning-curve function that refits on growing training subsets while keeping the test set fixed.
+## 3. Evaluation: measuring model behavior
+
+### Fuel-economy regression
+
+[regression.py](regression.py) fits two scikit-learn linear models on the same 235 training rows and compares them on 157 held-out rows from the [MPG dataset](https://github.com/mwaskom/seaborn-data/blob/master/mpg.csv). The only difference between the models is whether they include horsepower.
 
 | Predictors | Test MSE | Test MAE (mpg) |
 | --- | ---: | ---: |
 | All six numeric predictors | 13.0554 | 2.8750 |
 | Without horsepower | 13.0491 | 2.8743 |
 
-Removing horsepower changed mean absolute error by less than 0.001 mpg on this split. A single split offers limited evidence about the feature’s usefulness on other samples.
+Dropping horsepower changed mean absolute error by less than **0.001 mpg** on this split. That is not evidence that horsepower is unhelpful on other samples. The module also provides a learning-curve function that evaluates growing training subsets against the same test set.
 
-## Regularized regression
+### Regularized regression
 
-[regularization.py](regularization.py) adapts the regression experiments to the continuous response in scikit-learn’s diabetes dataset. The split uses 264 training, 89 validation, and 89 test observations. Both predictors and response are standardized using training statistics only.
+[regularization.py](regularization.py) runs **two separate experiments** on scikit-learn’s diabetes dataset (264 training, 89 validation, and 89 test observations). Predictors and target are standardized using training statistics only.
 
-**Elastic Net.** Holding the penalty strength at 0.0001, the script compares 101 mixtures of L1 and L2 penalties. Ridge handles the pure L2 endpoint. Validation selected the pure L1 endpoint. On the held-out test set, ordinary least squares achieved MSE **0.534613** and the selected model achieved **0.535232**. Regularization offered no improvement on this split.
+- **Test performance:** With penalty strength fixed, the script uses validation error to choose among 101 L1/L2 mixtures. Validation selected pure L1. On the held-out set, standardized test MSE was **0.535232** for the selected model versus **0.534613** for ordinary least squares. Regularization did not improve test MSE on this split.
+- **Training behavior:** PyTorch sweeps nine learning rates for two objectives: squared error and absolute error plus a cubic coefficient penalty. The chart shows four rates over 100 full-batch updates. Compare rates **within** each panel, because the two objectives have different scales.
 
-**PyTorch optimization.** The second experiment compares squared error with absolute error plus a cubic penalty on every coefficient, including the intercept. Both use full-batch SGD from zero. The script sweeps nine learning rates from 0.00001 to 1,000 and flags nonfinite runs. The chart shows four stable rates. Compare rates within each panel because the loss functions have different scales.
+![Training loss for four learning rates under each of two objectives.](training.svg)
 
-![Training loss over 100 updates. A learning rate of 0.1 reduces both objectives faster than the other three rates shown.](training.svg)
+### Iris classification
 
-## Multinomial logistic regression
+[multinomial.py](multinomial.py) trains a three-class logistic regression model without an intercept, using PyTorch and 105 training examples. After 10 full-batch updates, the model correctly classified **35 of 45 test examples (77.8%)**. From the first recorded checkpoint after two updates to the last, test accuracy stayed flat while cross-entropy fell from **0.6346 to 0.5131**. The probabilities scored better under cross-entropy without changing the number of correct predictions.
 
-[multinomial.py](multinomial.py) trains a three-class linear classifier on Iris without an intercept. The training loop infers the weight matrix dimensions, passes raw scores to cross-entropy, and updates the weights using full-batch SGD. The split is stratified and the feature scaling uses only the 105 training examples.
+## Tests, plots, and offline use
 
-After 10 updates at a learning rate of 0.5, test accuracy was **35 of 45 (77.8%)**. Accuracy stayed flat from update 2 onward while test cross-entropy fell from 0.6346 to 0.5131. The probabilities improved on average even though the number of correct predictions stayed the same.
-
-## Python and NumPy foundations
-
-[array_tools.py](array_tools.py) collects smaller exercises in type conversion, dictionary counting, vector transformations, threshold searches, and adjacent differences. Running the module also saves a logarithmic plot of a rational function to `rational_curve.png`.
-
-## Run the experiments
-
-Tested with Python 3.13 on macOS. From the repository root on macOS or Linux, run
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m unittest -v
-python descent.py
-python gradients.py
-python regression.py
-python array_tools.py
-python step_sweep.py
-python regularization.py
-python multinomial.py
-python plot.py
-python plot_training.py
-```
-
-Only the MPG example downloads the public CSV. For offline use, pass a local copy with `python regression.py --csv mpg.csv`. The tests use synthetic data and run offline. [plot.py](plot.py) regenerates the convergence figure and [plot_training.py](plot_training.py) rebuilds the training curves.
+- Run the offline test suite: `python -m unittest -v`.
+- Rebuild the charts: `python plot.py` writes `convergence.svg`; `python plot_training.py` writes `training.svg`.
+- Only the MPG experiment fetches a dataset at runtime. To use a local copy: `python regression.py --csv mpg.csv`.
+- [array_tools.py](array_tools.py) contains supplemental Python and NumPy exercises. Running it also writes `rational_curve.png`.
